@@ -74,6 +74,8 @@ void MainWindow::addMap(QHBoxLayout *targetLayout, const QString &inputLabelStri
     imageAndTextLayout->addWidget(mapAsLabel);
 }
 
+//Test Comment
+
 MainWindow::~MainWindow()
 {
     delete ui;
