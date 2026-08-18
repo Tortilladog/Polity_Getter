@@ -24,6 +24,7 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
     qt_add_executable(Polity_Getter
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
+        polity.h
     )
 # Define target properties for Android with Qt 6 as:
 #    set_property(TARGET Polity_Getter APPEND PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR

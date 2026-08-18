@@ -24,8 +24,8 @@ MainWindow::MainWindow(QWidget *parent)
     QHBoxLayout* imageRowLayout = new QHBoxLayout(imageRowFrame);
 
     //Add test map to imageRow
-    addMap(imageRowLayout, "map1", ":/images/testMap.png");
-    addMap(imageRowLayout, "map2", ":/images/testMap.png");
+    addMap(imageRowLayout, "map1", ":/resources/images/testMap.png");
+    addMap(imageRowLayout, "map2", ":/resources/images/testMap.png");
     imageRowLayout->addStretch();
 
 
@@ -35,6 +35,11 @@ MainWindow::MainWindow(QWidget *parent)
 
     ui->treeWidget->setItemWidget(labelChild, 0, imageRowFrame);
     ui->treeWidget->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+
+    connect(this,
+            &MainWindow::wikidataQueryFinished,
+            this,
+            &MainWindow::handleWikidataResults);
 }
 
 void MainWindow::addMap(QHBoxLayout *targetLayout, const QString &inputLabelString, const QString &inputImagePath)
@@ -64,8 +69,8 @@ void MainWindow::addMap(QHBoxLayout *targetLayout, const QString &inputLabelStri
             200,
             Qt::KeepAspectRatio,
             Qt::SmoothTransformation
-            )
-        );
+        )
+    );
 
     mapAsLabel->setFixedSize(200, 200);
     mapAsLabel->setAlignment(Qt::AlignCenter);
@@ -74,9 +79,121 @@ void MainWindow::addMap(QHBoxLayout *targetLayout, const QString &inputLabelStri
     imageAndTextLayout->addWidget(mapAsLabel);
 }
 
-//Test Comment
+QString MainWindow::loadQueryFile(const QString &filePath)
+{
+    QFile file(filePath);
+
+    if(!file.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        qDebug() << "Could not open query file:"
+                 << filePath;
+        return "";
+    }
+
+    QTextStream textStream(&file);
+
+    return textStream.readAll();
+}
+
+void MainWindow::queryWikidata(const QString &filePath, QueryType type)
+{
+    QString query = loadQueryFile(filePath);
+    QUrl url("https://query.wikidata.org/sparql");
+
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::UserAgentHeader, "PolityGetter/1.0");
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+
+    QUrlQuery data;
+
+    data.addQueryItem("query", query);
+    data.addQueryItem("format", "json");
+
+    QNetworkAccessManager *networkManager = new QNetworkAccessManager(this);
+    QNetworkReply *reply = networkManager->post(request, data.toString(QUrl::FullyEncoded).toUtf8());
+
+    connect(reply, &QNetworkReply::finished, this,
+            [reply, type, this]()
+            {
+                qDebug() << "Finished";
+
+                if(reply->error() != QNetworkReply::NoError)
+                {
+                    qDebug() << "Network error:";
+                    qDebug() << reply->errorString();
+                }
+
+                QByteArray data = reply->readAll();
+
+                qDebug() << "Response bytes:";
+                qDebug() << data.size();
+
+                qDebug() << "Response:";
+                qDebug() << data;
+
+                emit wikidataQueryFinished(data, type);
+
+                reply->deleteLater();
+            }
+    );
+}
+
+void MainWindow::handleWikidataResults(QByteArray data, QueryType type){
+    switch(type)
+    {
+        case QueryType::Polities:
+            parsePolities(data);
+            break;
+    }
+}
+
+void MainWindow::parsePolities(const QByteArray &jsonData)
+{
+    connect(this,
+            &MainWindow::wikidataQueryFinished,
+            this,
+            &MainWindow::handleWikidataResults);
+
+    QJsonDocument doc = QJsonDocument::fromJson(jsonData);
+
+    QJsonObject root = doc.object();
+
+    QJsonArray bindings = root["results"].toObject()["bindings"].toArray();
+
+    for(const QJsonValue &value : bindings){
+        QJsonObject row = value.toObject();
+
+        Polity polity;
+
+        polity.qid = row["qid"].toObject()["value"].toString();
+        polity.name = row["countryLabel"].toObject()["value"].toString();
+
+        polities.append(polity);
+    }
+
+    for (const Polity &polity : polities)
+    {
+        qDebug()
+        << "QID:" << polity.qid
+        << "Name:" << polity.name;
+
+        //Add tree item
+        QTreeWidgetItem *polityLabelItemTest = new QTreeWidgetItem;
+        ui->treeWidget->addTopLevelItem(polityLabelItemTest);
+
+        //Make it a label
+        QLabel *polityLabelTest = new QLabel(polity.name + "          " + polity.qid);
+        ui->treeWidget->setItemWidget(polityLabelItemTest, 0, polityLabelTest);
+    }
+}
 
 MainWindow::~MainWindow()
 {
     delete ui;
 }
+
+void MainWindow::on_pushButton_clicked()
+{
+    queryWikidata(":/resources/queries/getPolities.rq", QueryType::Polities);
+}
+

@@ -1,5 +1,6 @@
 <RCC>
-    <qresource prefix="/images">
-        <file>testMap.png</file>
+    <qresource prefix="/resources">
+        <file>queries/getPolities.rq</file>
+        <file>images/testMap.png</file>
     </qresource>
 </RCC>
